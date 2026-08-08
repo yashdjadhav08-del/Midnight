@@ -1,75 +1,53 @@
-# Midnight local development network (from midnight-ntwrk/docs), used for
-# on-chain deploy via `npm run deploy`. Not required for simulator tests.
+# Midnight standalone local development network, used for on-chain deploy via
+# `npm run cli`. Not required for simulator tests (npm test).
 name: midnightt
 
 services:
-  midknight:
-    image: "midnight-ntwrk/midknight:1.0.7"
-    container_name: midknight
-    user: "0:0"
-    command:
-      - "-x"
-      - "-X"
-      - "-v"
-      - "--no-in-mempool-limit"
-      - "--debug-limit"
-      - "debug"
+  node:
+    container_name: 'midnightt-node'
+    image: 'midnightntwrk/midnight-node:0.22.3'
     ports:
-      - "20001:20001"
-      - "20002:20002"
-      - "20004:20004"
-      - "8080:8080"
+      - '9944:9944'
+    healthcheck:
+      test: ['CMD', 'curl', '-f', 'http://localhost:9944/health']
+      interval: 2s
+      timeout: 5s
+      retries: 20
+      start_period: 20s
     environment:
-      - "RUST_LOG=info"
-    volumes:
-      - midnight-data:/data
-      - midnight-ipc:/ipc
+      CFG_PRESET: 'dev'
+      SIDECHAIN_BLOCK_BENEFICIARY: '04bcf7ad3be7a5c790460be82a713af570f22e0f801f6659ab8e84a52be6969e'
 
   indexer:
-    image: "midnight-ntwrk/midnight-indexer:2.0.0"
-    container_name: indexer
-    user: "0:0"
+    container_name: 'midnightt-indexer'
+    image: 'midnightntwrk/indexer-standalone:4.0.0'
+    env_file: standalone.env.example
+    ports:
+      - '8088:8088'
     environment:
-      - "MIDNIGHT_INDEXER_HOST=0.0.0.0"
-    ports:
-      - "3000:3000"
-      - "3001:3001"
-    volumes:
-      - indexer-db:/app/db
-      - midnight-ipc:/ipc
-      - indexer-logs:/app/logs
-    command: ["--insecure"]
+      RUST_LOG: 'indexer=info,chain_indexer=info,indexer_api=info,wallet_indexer=info,indexer_common=info,fastrace_opentelemetry=off,info'
+      APP__APPLICATION__NETWORK_ID: 'undeployed'
+    healthcheck:
+      test: ['CMD-SHELL', 'cat /var/run/indexer-standalone/running']
+      interval: 10s
+      timeout: 5s
+      retries: 20
+      start_period: 10s
     depends_on:
-      - midknight
+      node:
+        condition: service_healthy
 
-  faucet:
-    image: "midnight-ntwrk/midnight-faucet:3.0.0"
-    container_name: faucet
-    user: "0:0"
+  proof-server:
+    container_name: 'midnightt-proof-server'
+    image: 'midnightntwrk/proof-server:8.0.3'
+    command: ['midnight-proof-server -v']
+    ports:
+      - '6300:6300'
     environment:
-      - "MIDNIGHT_FAUCET_IP=0.0.0.0"
-      - "MIDNIGHT_FAUCET_PORT=8080"
-      - "MIDNIGHT_FAUCET_ENVIRONMENT=local"
-      - "MIDNIGHT_FAUCET_MNEMONIC=dress oak often add excuse enrich fan behind ask father bar measure"
-      - "MIDNIGHT_FAUCET_MODE=local"
-    ports:
-      - "8085:8080"
-    depends_on:
-      - midknight
-
-  nginx:
-    image: "midnight-ntwrk/midnight-dashboard:2.0.0"
-    container_name: nginx
-    user: "0:0"
-    ports:
-      - "8081:8081"
-    volumes:
-      - midnight-ipc:/ipc:ro
-    depends_on:
-      - indexer
-
-volumes:
-  midnight-data:
-  midnight-ipc:
-  indexer-db:
-  indexer-logs:
+      RUST_BACKTRACE: 'full'
+    healthcheck:
+      test: ['CMD', 'curl', '-f', 'http://localhost:6300/version']
+      interval: 10s
+      timeout: 5s
+      retries: 20
+      start_period: 10s

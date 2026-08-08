@@ -1,4 +1,3 @@
-import { createHash } from 'node:crypto';
 import {
   createCircuitContext,
   createConstructorContext,
@@ -12,53 +11,23 @@ import {
   createNftMinterPrivateState,
   type NftMinterPrivateState,
 } from '../src/witnesses.js';
+import {
+  secretFromSeed,
+  sharedSecretFromSeed,
+  padBytes,
+  metadataFromText,
+  ipfsCidFromText,
+  type NftMinterMetadata,
+} from '../src/metadata.js';
+
+export type { NftMinterMetadata };
+export { padBytes, metadataFromText, ipfsCidFromText };
 
 /**
  * Simulates the NftMinter contract headlessly using the real compiled
  * Contract runtime (no node, no proofs). Mirrors the pattern from the
  * midnightntwrk/example-counter simulator.
  */
-
-export type NftMinterMetadata = {
-  name: Uint8Array;
-  attributes: Uint8Array;
-};
-
-const utf8Encoder = new TextEncoder();
-
-/** Pads (or truncates) `bytes` to exactly `length` bytes. */
-export function padBytes(bytes: Uint8Array, length: number): Uint8Array {
-  const result = new Uint8Array(length);
-  result.set(bytes.subarray(0, Math.min(bytes.length, length)));
-  return result;
-}
-
-export function metadataFromText(name: string, attributes: string): NftMinterMetadata {
-  return {
-    name: padBytes(utf8Encoder.encode(name), 64),
-    attributes: padBytes(utf8Encoder.encode(attributes), 128),
-  };
-}
-
-export function ipfsCidFromText(cid: string): Uint8Array {
-  return padBytes(utf8Encoder.encode(cid), 64);
-}
-
-/** Deterministic 32-byte secret derived from an identity string. */
-function secretFromSeed(seed: string): Uint8Array {
-  return new Uint8Array(createHash('sha256').update(`midnightt:${seed}`).digest());
-}
-
-/**
- * A per-identity "pairwise" shared secret. The owner hash-key of a token
- * minted/given to someone else is generateHashKey(otherPub.bytes, myShared),
- * so only a party holding the same shared secret can re-derive it. This
- * mirrors the privacy model of the official example-nft-zk: balance checks
- * only reveal counts for counterparties you share a secret with.
- */
-function sharedSecretFromSeed(seed: string): Uint8Array {
-  return secretFromSeed(`${seed}:shared`);
-}
 
 export class NftMinterSimulator {
   readonly contract: Contract<NftMinterPrivateState>;

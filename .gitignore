@@ -5,3 +5,9 @@ coverage/
 *.log
 .env
 .DS_Store
+
+# Local CLI state (never commit wallet seeds or contract addresses)
+seed.txt
+contract.txt
+logs/
+nft-minter-private-state*/
