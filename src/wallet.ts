@@ -16,6 +16,7 @@ import { type Logger } from 'pino';
 import * as Rx from 'rxjs';
 import { WebSocket } from 'ws';
 import {
+  DustAddress,
   MidnightBech32m,
   ShieldedAddress,
   ShieldedCoinPublicKey,
@@ -323,7 +324,7 @@ ${DIV}
   └─ Balance: ${formatBalance(unshieldedBalance)} tNight
 
   Dust
-  └─ Address: ${MidnightBech32m.encode(networkId, state.dust.address).toString()}
+  └─ Address: ${MidnightBech32m.encode(networkId, new DustAddress(state.dust.state.publicKey.publicKey)).toString()}
 
 ${DIV}`);
 };
@@ -370,6 +371,10 @@ export const buildWalletAndWaitForFunds = async (
   // Show unshielded address immediately so user can fund via faucet while syncing
   const networkId = getNetworkId();
   const DIV = '──────────────────────────────────────────────────────────────';
+  const faucetUrl =
+    networkId === 'preview'
+      ? 'https://midnight-tmnight-preview.nethermind.dev/'
+      : 'https://faucet.preprod.midnight.network/';
   console.log(`
 ${DIV}
   Wallet Overview                            Network: ${networkId}
@@ -377,8 +382,8 @@ ${DIV}
   Unshielded Address (send tNight here):
   ${unshieldedKeystore.getBech32Address()}
 
-  Fund your wallet with tNight from the Preprod faucet:
-  https://faucet.preprod.midnight.network/
+  Fund your wallet with tNight from the faucet:
+  ${faucetUrl}
 ${DIV}
 `);
 

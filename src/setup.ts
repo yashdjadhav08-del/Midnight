@@ -12,14 +12,16 @@ import {
 } from './common-types.js';
 import { type Config, contractConfig } from './network.js';
 import { createWalletAndMidnightProvider, type WalletContext } from './wallet.js';
+import { NftMinterWitnesses } from './witnesses.js';
 
 /**
  * Pre-compile the NftMinter contract with ZK circuit assets. The witnesses
- * are left vacant — proofs are generated server-side by the proof server from
- * the compiled circuits, public and private transcripts.
+ * provide the private inputs (local/shared secrets and token metadata);
+ * proofs are generated server-side by the proof server from the compiled
+ * circuits, public and private transcripts.
  */
 export const nftMinterCompiledContract = CompiledContract.make('nftMinter', NftMinter.Contract).pipe(
-  CompiledContract.withVacantWitnesses,
+  CompiledContract.withWitnesses(NftMinterWitnesses),
   CompiledContract.withCompiledFileAssets(contractConfig.zkConfigPath),
 );
 

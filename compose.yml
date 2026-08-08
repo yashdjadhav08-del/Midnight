@@ -8,6 +8,9 @@ services:
     image: 'midnightntwrk/midnight-node:0.22.3'
     ports:
       - '9944:9944'
+    networks:
+      default:
+        ipv4_address: 172.30.0.10
     healthcheck:
       test: ['CMD', 'curl', '-f', 'http://localhost:9944/health']
       interval: 2s
@@ -24,6 +27,8 @@ services:
     env_file: standalone.env.example
     ports:
       - '8088:8088'
+    extra_hosts:
+      - 'node:172.30.0.10'
     environment:
       RUST_LOG: 'indexer=info,chain_indexer=info,indexer_api=info,wallet_indexer=info,indexer_common=info,fastrace_opentelemetry=off,info'
       APP__APPLICATION__NETWORK_ID: 'undeployed'
@@ -39,15 +44,15 @@ services:
 
   proof-server:
     container_name: 'midnightt-proof-server'
-    image: 'midnightntwrk/proof-server:8.0.3'
+    image: 'midnightntwrk/proof-server:8.1.0'
     command: ['midnight-proof-server -v']
     ports:
       - '6300:6300'
     environment:
       RUST_BACKTRACE: 'full'
-    healthcheck:
-      test: ['CMD', 'curl', '-f', 'http://localhost:6300/version']
-      interval: 10s
-      timeout: 5s
-      retries: 20
-      start_period: 10s
+
+networks:
+  default:
+    ipam:
+      config:
+        - subnet: '172.30.0.0/16'

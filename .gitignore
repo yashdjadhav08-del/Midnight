@@ -8,6 +8,13 @@ coverage/
 
 # Local CLI state (never commit wallet seeds or contract addresses)
 seed.txt
+seed-*.txt
 contract.txt
+contract-*.txt
 logs/
 nft-minter-private-state*/
+
+# Node/Midnight state stores (never commit)
+.midnight-state.json
+.midnight-wallet-state/
+midnight-level-db/

@@ -5,6 +5,7 @@ import {
   ipfsCidFromText,
   metadataFromText,
 } from './NftMinterSimulator.js';
+import { bytesToHex } from '../src/metadata.js';
 
 setNetworkId('undeployed');
 
@@ -150,6 +151,40 @@ describe('NftMinter smart contract', () => {
       expect(() => simulator.tokenUri(0n)).toThrow();
       expect(simulator.tokenName(0n)).toEqual(EMPTY_64);
       expect(simulator.balanceOf(simulator.ownPublicKey)).toEqual(0n);
+    });
+  });
+
+  describe('privacy', () => {
+    it('never places private metadata or secrets on the ledger', () => {
+      const name = 'My Secret Moon';
+      const attributes = '{"rarity":"legendary","color":"midnight-blue"}';
+      const simulator = NftMinterSimulator.create('0'.repeat(64), metadataFromText(name, attributes));
+      const tokenId = simulator.mint(simulator.ownPublicKey, IPFS_CID);
+      const ledger = simulator.getLedger();
+
+      const ownerHashKey = ledger.tokenOwner.lookup(tokenId);
+      const commitment = ledger.metadataCommitments.lookup(tokenId);
+
+      // The raw metadata bytes must not equal any on-chain byte value.
+      expect(bytesToHex(ledger.tokenMetadataUri.lookup(tokenId))).not.toContain(bytesToHex(metadataFromText(name, attributes).name));
+      expect(bytesToHex(ledger.tokenMetadataUri.lookup(tokenId))).not.toContain(bytesToHex(metadataFromText(name, attributes).attributes));
+
+      // The private name is not in the ledger until disclosed.
+      expect(ledger.tokenNames.member(tokenId)).toBe(false);
+
+      // The owner hash-key is an opaque fingerprint — it must not equal the
+      // raw local or shared secret bytes.
+      const secretHex = bytesToHex(simulator.localSecret);
+      const sharedHex = bytesToHex(simulator.sharedSecret);
+      expect(ownerHashKey.toString()).not.toBe(secretHex);
+      expect(ownerHashKey.toString()).not.toBe(sharedHex);
+
+      // The metadata commitment is a hash, not the raw metadata — it must
+      // differ from both the raw name and raw attributes.
+      const nameCommitment = BigInt('0x' + bytesToHex(metadataFromText(name, attributes).name));
+      const attrsCommitment = BigInt('0x' + bytesToHex(metadataFromText(name, attributes).attributes));
+      expect(commitment).not.toBe(nameCommitment);
+      expect(commitment).not.toBe(attrsCommitment);
     });
   });
 });

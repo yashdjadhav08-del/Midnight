@@ -1,7 +1,8 @@
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { pino } from 'pino';
-import { StandaloneConfig, type Config } from './network.js';
+import { getNetworkId } from '@midnight-ntwrk/midnight-js/network-id';
+import { getConfig, type Config } from './network.js';
 import {
   buildFreshWallet,
   buildWalletAndWaitForFunds,
@@ -50,6 +51,11 @@ const loadContractAddress = (): string => {
 const getAddressArg = (args: string[]): string => {
   const idx = args.indexOf('--address');
   return idx >= 0 && args[idx + 1] ? args[idx + 1]! : loadContractAddress();
+};
+
+const networkArg = (args: string[]): string => {
+  const idx = args.indexOf('--network');
+  return idx >= 0 && args[idx + 1] ? args[idx + 1]! : 'undeployed';
 };
 
 let ctxCache: WalletContext | undefined;
@@ -113,6 +119,10 @@ Usage:
   npm run cli network                                Show local stack endpoints
 
   Operations against a non-stored contract take an optional --address <addr>.
+
+  All commands accept an optional --network <undeployed|preview> flag
+  (default: undeployed). Pass it after the double-dash, e.g.:
+    npm run cli deploy -- --network preview
 `);
 };
 
@@ -126,15 +136,16 @@ const main = async (): Promise<void> => {
     return;
   }
 
-  const config = new StandaloneConfig();
+  const config = getConfig(networkArg(args));
 
   try {
     switch (cmd) {
       case 'network': {
         console.log(`
 ${DIV}
-  Midnightt local stack
+  Midnightt network
 ${DIV}
+  network:  ${getNetworkId()}
   indexer:  ${config.indexer}
   indexerWS:${config.indexerWS}
   node:     ${config.node}
