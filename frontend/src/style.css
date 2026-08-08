@@ -189,3 +189,44 @@ form input:focus {
   color: var(--accent);
   border-color: var(--accent);
 }
+
+.wallet {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-top: 16px;
+}
+
+.wallet code {
+  font-size: 0.85rem;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+
+.badge {
+  font-size: 0.72rem;
+  padding: 3px 10px;
+  border-radius: 999px;
+}
+
+.badge.ok {
+  background: rgba(89, 214, 143, 0.15);
+  color: var(--ok);
+  border: 1px solid rgba(89, 214, 143, 0.4);
+}
+
+.badge.privacy {
+  display: inline-block;
+  margin-top: 12px;
+  background: rgba(120, 160, 255, 0.12);
+  color: var(--accent);
+  border: 1px solid rgba(120, 160, 255, 0.35);
+  font-size: 0.82rem;
+  padding: 6px 12px;
+}
+
+.btn:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
