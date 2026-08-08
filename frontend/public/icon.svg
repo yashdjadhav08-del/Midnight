@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <rect width="512" height="512" fill="#0b0f1e"/>
+  <rect x="154" y="154" width="204" height="204" rx="24" fill="#78a0ff"/>
+  <text x="256" y="300" font-family="monospace" font-size="90" font-weight="bold" text-anchor="middle" fill="#0b0f1e">M</text>
+</svg>

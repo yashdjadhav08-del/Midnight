@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="theme-color" content="#0b0f1e" />
+    <meta name="description" content="Midnightt — proof-of-mint for NFTs minted on the Midnight network." />
+    <link rel="icon" href="/icon.svg" type="image/svg+xml" />
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <title>Midnightt — Proof of Mint</title>
+  </head>
+  <body>
+    <main>
+      <header>
+        <h1>Midnightt</h1>
+        <p>Proof of mint for NFTs minted on the Midnight network.</p>
+      </header>
+
+      <section id="install-card" class="card hidden">
+        <h2>Add to Home Screen</h2>
+        <p id="install-text">Install Midnightt as an app so your mint proofs are a tap away.</p>
+        <button id="install-btn" class="btn primary" type="button">Install</button>
+      </section>
+
+      <section class="card">
+        <h2>Add a mint proof</h2>
+        <p class="hint">
+          Enter the details from your mint (contract address, token id and the
+          output of <code>npm run cli status</code> / <code>owner</code> /
+          <code>name</code> / <code>uri</code>).
+        </p>
+        <form id="proof-form">
+          <label>
+            Contract address
+            <input name="contract" placeholder="00000000000000000000000000000000" required spellcheck="false" />
+          </label>
+          <label>
+            Token id
+            <input name="tokenId" type="number" min="0" step="1" placeholder="0" required />
+          </label>
+          <label>
+            Token name
+            <input name="name" placeholder="Midnightt #1" required />
+          </label>
+          <label>
+            Token URI
+            <input name="uri" placeholder="ipfs://Qm..." required spellcheck="false" />
+          </label>
+          <label>
+            Transaction id (from the mint output)
+            <input name="txId" placeholder="0x..." spellcheck="false" />
+          </label>
+          <button class="btn primary" type="submit">Verify &amp; save proof</button>
+        </form>
+        <p id="form-status" class="status" aria-live="polite"></p>
+      </section>
+
+      <section class="card">
+        <h2>Saved proofs</h2>
+        <div id="proofs" class="proofs"></div>
+        <p id="empty-state" class="hint">No proofs saved yet.</p>
+      </section>
+    </main>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
