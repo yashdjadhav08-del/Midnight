@@ -1,0 +1,176 @@
+// NftMiner contract for the Midnight NFT Minting DApp.
+//
+// ============================ PRIVACY MODEL ============================
+//
+// PUBLIC (on-chain ledger — anyone can read via the indexer):
+//   - tokenOwner        : tokenId -> owner hash-key. The hash-key is
+//                         transientHash(publicKey, secret), an opaque
+//                         fingerprint that cannot be reversed into a real
+//                         identity without the owner's secret. Ownership
+//                         claims are authorized by zero-knowledge proofs,
+//                         never by revealing a key.
+//   - tokenMetadataUri  : tokenId -> IPFS CID of the metadata/media. This is
+//                         public BY DESIGN: the project stores media on IPFS
+//                         for decentralization, and anyone may view it.
+//   - tokenNames        : tokenId -> name. EMPTY until the owner explicitly
+//                         calls discloseName() to opt-in to publishing the
+//                         name (a deliberate disclose()).
+//   - metadataCommitments: tokenId -> commitment over the full private
+//                         metadata (name + attributes). Binds the on-chain
+//                         token to an off-chain metadata blob without
+//                         publishing the blob.
+//   - nextTokenId       : monotonically increasing mint counter.
+//
+// PRIVATE (witness inputs — proved inside zero-knowledge circuits, NEVER
+// placed on the ledger, never emitted in events):
+//   - getLocalSecret()  : per-user secret used to prove ownership of one's
+//                         own tokens and to check one's own balance.
+//   - getSharedSecret() : per-pair secret used to derive the recipient's
+//                         hash-key when minting/transferring to others.
+//   - getMetadata()     : the full metadata for a new token (name +
+//                         attributes). Used only to compute the public
+//                         commitment; the actual values stay off-chain.
+//
+// What an on-chain observer CAN see: that a token exists, its IPFS URI, the
+// mint counter, an opaque owner fingerprint per token, and any name the
+// owner chose to disclose.
+// What an on-chain observer CANNOT see: which identity owns which token,
+// nor the full metadata (name/attributes) of any token.
+// ========================================================================
+
+pragma language_version >= 0.22.0;
+
+import CompactStandardLibrary;
+
+struct Metadata {
+  name: Bytes<64>;
+  attributes: Bytes<128>;
+}
+
+export ledger tokenOwner: Map<Uint<64>, Field>;
+export ledger tokenMetadataUri: Map<Uint<64>, Bytes<64>>;
+export ledger tokenNames: Map<Uint<64>, Bytes<64>>;
+export ledger metadataCommitments: Map<Uint<64>, Field>;
+export ledger nextTokenId: Uint<64>;
+
+witness getLocalSecret(): Bytes<32>;
+witness getSharedSecret(): Bytes<32>;
+witness getMetadata(): Metadata;
+
+// Binds the private metadata to the token. The name and attributes enter
+// only through the witness; their commitment is all that reaches the ledger.
+export pure circuit commitMetadata(metadata: Metadata): Field {
+  return transientHash<Metadata>(metadata);
+}
+
+export pure circuit generateHashKey(pK1: Bytes<32>, pK2: Bytes<32>): Field {
+  return transientHash<Vector<2, Bytes<32>>>([pK1, pK2]);
+}
+
+export circuit mint(to: ZswapCoinPublicKey, ipfsCid: Bytes<64>): [] {
+  const senderPublicKey = ownPublicKey();
+  assert(to != default<ZswapCoinPublicKey>, "Recipient cannot be empty.");
+  assert(ipfsCid != default<Bytes<64>>, "IPFS CID cannot be empty.");
+  const tokenId = disclose(nextTokenId);
+  const metadata = getMetadata();
+  assert(metadata.name != default<Bytes<64>>, "Metadata name cannot be empty.");
+  metadataCommitments.insert(tokenId, disclose(commitMetadata(metadata)));
+  tokenMetadataUri.insert(tokenId, disclose(ipfsCid));
+  if (disclose(to == senderPublicKey)) {
+    const senderHashKey = generateHashKey(senderPublicKey.bytes, getLocalSecret());
+    addTokenTo(disclose(senderHashKey), tokenId);
+  } else {
+    const toHashKey = generateHashKey(to.bytes, getSharedSecret());
+    addTokenTo(disclose(toHashKey), tokenId);
+  }
+  nextTokenId = (nextTokenId + 1) as Uint<64>;
+}
+
+// Opt-in disclosure: only the owner may publish the token's name on-chain.
+// The attributes remain private forever.
+export circuit discloseName(tokenId: Uint<64>): [] {
+
+  const senderHashKey = generateHashKey(ownPublicKey().bytes, getLocalSecret());
+  assert(disclose(senderHashKey == ownerOf(tokenId)), "Not the owner.");
+  const metadata = getMetadata();
+  tokenNames.insert(disclose(tokenId), disclose(metadata.name));
+}
+
+export circuit transfer(to: ZswapCoinPublicKey, tokenId: Uint<64>): [] {
+
+  assert(to != default<ZswapCoinPublicKey>, "Recipient cannot be empty.");
+  const senderHashKey = generateHashKey(ownPublicKey().bytes, getLocalSecret());
+  transferFrom(senderHashKey, to, tokenId);
+}
+
+export circuit ownerOf(tokenId: Uint<64>): Field {
+
+  assert(tokenExists(disclose(tokenId)), "Token does not exist.");
+  return tokenOwner.lookup(disclose(tokenId));
+}
+
+export circuit tokenUri(tokenId: Uint<64>): Bytes<64> {
+
+  assert(tokenExists(disclose(tokenId)), "Token does not exist.");
+  return tokenMetadataUri.lookup(disclose(tokenId));
+}
+
+export circuit tokenName(tokenId: Uint<64>): Bytes<64> {
+
+  if (!tokenNames.member(disclose(tokenId))) {
+    return default<Bytes<64>>;
+  }
+  return tokenNames.lookup(disclose(tokenId));
+}
+
+export circuit balanceOf(owner: ZswapCoinPublicKey): Uint<64> {
+  const senderPublicKey = ownPublicKey();
+  assert(owner != default<ZswapCoinPublicKey>, "Owner cannot be empty.");
+  if (disclose(owner == senderPublicKey)) {
+    const ownerHashKey = disclose(generateHashKey(senderPublicKey.bytes, getLocalSecret()));
+    if (ownedTokensCount.member(ownerHashKey)) {
+      return ownedTokensCount.lookup(ownerHashKey);
+    }
+  } else {
+    const ownerHashKey = disclose(generateHashKey(owner.bytes, getSharedSecret()));
+    if (ownedTokensCount.member(ownerHashKey)) {
+      return ownedTokensCount.lookup(ownerHashKey);
+    }
+  }
+  return 0;
+}
+
+circuit tokenExists(tokenId: Uint<64>): Boolean {
+  return tokenOwner.member(tokenId);
+}
+
+export ledger ownedTokensCount: Map<Field, Counter>;
+
+circuit addTokenTo(toHashKey: Field, tokenId: Uint<64>): [] {
+  assert(!tokenExists(tokenId), "Token already exists.");
+  assert(toHashKey != default<Field>, "Recipient cannot be empty.");
+  tokenOwner.insert(tokenId, toHashKey);
+  if (!ownedTokensCount.member(toHashKey)) {
+    ownedTokensCount.insert(toHashKey, default<Counter>);
+  }
+  ownedTokensCount.lookup(toHashKey).increment(1);
+}
+
+circuit removeTokenFrom(fromHashKey: Field, tokenId: Uint<64>): [] {
+  assert(fromHashKey != default<Field>, "Sender cannot be empty.");
+  assert(fromHashKey == ownerOf(tokenId), "Public key is not the owner.");
+  ownedTokensCount.lookup(fromHashKey).decrement(1);
+  tokenOwner.remove(tokenId);
+}
+
+circuit transferFrom(fromHashKey: Field, to: ZswapCoinPublicKey, tokenId: Uint<64>): [] {
+  const senderHashKey = generateHashKey(ownPublicKey().bytes, getLocalSecret());
+  assert(isApprovedOrOwner(disclose(senderHashKey), tokenId), "Not authorized to transfer.");
+  const toHashKey = generateHashKey(to.bytes, getSharedSecret());
+  removeTokenFrom(disclose(fromHashKey), disclose(tokenId));
+  addTokenTo(disclose(toHashKey), disclose(tokenId));
+}
+
+circuit isApprovedOrOwner(senderHashKey: Field, tokenId: Uint<64>): Boolean {
+  return senderHashKey == ownerOf(tokenId);
+}

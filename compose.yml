@@ -1,0 +1,75 @@
+# Midnight local development network (from midnight-ntwrk/docs), used for
+# on-chain deploy via `npm run deploy`. Not required for simulator tests.
+name: midnightt
+
+services:
+  midknight:
+    image: "midnight-ntwrk/midknight:1.0.7"
+    container_name: midknight
+    user: "0:0"
+    command:
+      - "-x"
+      - "-X"
+      - "-v"
+      - "--no-in-mempool-limit"
+      - "--debug-limit"
+      - "debug"
+    ports:
+      - "20001:20001"
+      - "20002:20002"
+      - "20004:20004"
+      - "8080:8080"
+    environment:
+      - "RUST_LOG=info"
+    volumes:
+      - midnight-data:/data
+      - midnight-ipc:/ipc
+
+  indexer:
+    image: "midnight-ntwrk/midnight-indexer:2.0.0"
+    container_name: indexer
+    user: "0:0"
+    environment:
+      - "MIDNIGHT_INDEXER_HOST=0.0.0.0"
+    ports:
+      - "3000:3000"
+      - "3001:3001"
+    volumes:
+      - indexer-db:/app/db
+      - midnight-ipc:/ipc
+      - indexer-logs:/app/logs
+    command: ["--insecure"]
+    depends_on:
+      - midknight
+
+  faucet:
+    image: "midnight-ntwrk/midnight-faucet:3.0.0"
+    container_name: faucet
+    user: "0:0"
+    environment:
+      - "MIDNIGHT_FAUCET_IP=0.0.0.0"
+      - "MIDNIGHT_FAUCET_PORT=8080"
+      - "MIDNIGHT_FAUCET_ENVIRONMENT=local"
+      - "MIDNIGHT_FAUCET_MNEMONIC=dress oak often add excuse enrich fan behind ask father bar measure"
+      - "MIDNIGHT_FAUCET_MODE=local"
+    ports:
+      - "8085:8080"
+    depends_on:
+      - midknight
+
+  nginx:
+    image: "midnight-ntwrk/midnight-dashboard:2.0.0"
+    container_name: nginx
+    user: "0:0"
+    ports:
+      - "8081:8081"
+    volumes:
+      - midnight-ipc:/ipc:ro
+    depends_on:
+      - indexer
+
+volumes:
+  midnight-data:
+  midnight-ipc:
+  indexer-db:
+  indexer-logs:
