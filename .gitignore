@@ -13,6 +13,7 @@ contract.txt
 contract-*.txt
 logs/
 nft-minter-private-state*/
+check-deps.mjs
 
 # Node/Midnight state stores (never commit)
 .midnight-state.json

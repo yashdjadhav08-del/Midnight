@@ -8,6 +8,35 @@
     <link rel="icon" href="/icon.svg" type="image/svg+xml" />
     <link rel="manifest" href="/manifest.webmanifest" />
     <title>Midnightt — Private NFT Minter</title>
+    <script>
+      // Minimal browser `process` shim so Node-flavoured dependencies bundled
+      // into this SPA (e.g. effect, pino via midnight-js-types) can load without
+      // a global `ReferenceError: process is not defined`.
+      window.process = window.process || {
+        env: {},
+        browser: true,
+        nextTick: function (fn) {
+          Promise.resolve().then(fn);
+        },
+        hrtime: function () {
+          return [0, 0];
+        },
+        hrtime_bigint: function () {
+          return BigInt(0);
+        },
+        version: '',
+        platform: 'browser',
+        cwd: function () {
+          return '/';
+        },
+        pid: 0,
+        stdout: { isTTY: false },
+        stderr: { isTTY: false },
+      };
+      if (window.process.hrtime) {
+        window.process.hrtime.bigint = window.process.hrtime_bigint;
+      }
+    </script>
   </head>
   <body>
     <div id="root"></div>

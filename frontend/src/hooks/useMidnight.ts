@@ -1,96 +1,112 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
-import type { MidnightGlobal, MidnightNetwork, MidnightWalletApi } from '../types/midnight';
+import { useCallback, useState } from 'react';
+import type { ConnectedAPI, InitialAPI, MidnightGlobal, MidnightNetwork } from '../types/midnight';
+import { buildProviders, type NftMinterProviders } from '../lib/providers';
 
 export type ConnectionStatus = 'idle' | 'connecting' | 'connected' | 'error';
 
 export interface UseMidnight {
-  wallet: MidnightWalletApi | null;
+  connected: ConnectedAPI | null;
+  providers: NftMinterProviders | null;
+  walletName: string | null;
   address: string | null;
   network: string | null;
   status: ConnectionStatus;
   error: string | null;
   connect: () => Promise<void>;
-  disconnect: () => Promise<void>;
+  disconnect: () => void;
 }
 
+const findInitialAPIs = (): InitialAPI[] => {
+  const g = window as unknown as { midnight?: MidnightGlobal };
+  if (!g.midnight) return [];
+  const apis: InitialAPI[] = [];
+  for (const key of Object.keys(g.midnight)) {
+    const candidate = g.midnight[key];
+    if (
+      candidate &&
+      typeof candidate === 'object' &&
+      typeof candidate.name === 'string' &&
+      typeof candidate.icon === 'string' &&
+      typeof candidate.apiVersion === 'string' &&
+      typeof candidate.connect === 'function'
+    ) {
+      apis.push(candidate);
+    }
+  }
+  return apis;
+};
+
 /**
- * Thin wrapper around the Midnight DApp Connector (`window.midnight`).
+ * Thin wrapper around the Midnight DApp Connector.
  *
- * Wallets are discovered dynamically (`Object.values(window.midnight)`) so we
+ * Wallets are discovered dynamically via Object.values(window.midnight) — we
  * never hardcode a wallet name. The app targets the `preview` network
- * (VITE_NETWORK, default "preview") and validates that the connected wallet is
- * on that network before any contract call is attempted.
+ * (VITE_NETWORK, default "preview"); after connect() we validate the wallet's
+ * network via getConnectionStatus() and refuse to proceed on a mismatch.
  */
 export function useMidnight(): UseMidnight {
-  const [wallet, setWallet] = useState<MidnightWalletApi | null>(null);
+  const [initial, setInitial] = useState<InitialAPI | null>(null);
+  const [connected, setConnected] = useState<ConnectedAPI | null>(null);
+  const [providers, setProviders] = useState<NftMinterProviders | null>(null);
   const [address, setAddress] = useState<string | null>(null);
   const [network, setNetwork] = useState<string | null>(null);
   const [status, setStatus] = useState<ConnectionStatus>('idle');
   const [error, setError] = useState<string | null>(null);
 
-  const expectedNetwork = useMemo<MidnightNetwork>(
-    () => ((import.meta.env.VITE_NETWORK as MidnightNetwork | undefined) ?? 'preview'),
-    [],
-  );
-
-  const findWallet = useCallback((): MidnightWalletApi | null => {
-    const g = window as unknown as { midnight?: MidnightGlobal };
-    if (!g.midnight) return null;
-    const candidates = Object.values(g.midnight);
-    return candidates[0] ?? null;
-  }, []);
-
-  const clearError = useCallback(() => setError(null), []);
+  const expectedNetwork = (import.meta.env.VITE_NETWORK as MidnightNetwork | undefined) ?? 'preview';
 
   const connect = useCallback(async () => {
-    clearError();
-    const w = findWallet();
-    if (!w) {
+    const wallet = findInitialAPIs()[0];
+    if (!wallet) {
       setStatus('error');
       setError('No Midnight wallet found. Install the Midnight DApp Connector extension and reload.');
       return;
     }
+    setInitial(wallet);
     setStatus('connecting');
+    setError(null);
     try {
-      await w.connect();
-      const account = await w.walletAddress();
-      if (w.networkId !== expectedNetwork) {
+      const api = await wallet.connect(expectedNetwork);
+      const statusInfo = await api.getConnectionStatus();
+      if (statusInfo && statusInfo.networkId !== expectedNetwork) {
         setStatus('error');
         setError(
-          `Network mismatch: wallet is on "${w.networkId}" but this dApp requires "${expectedNetwork}". ` +
+          `Network mismatch: wallet is on "${statusInfo.networkId}" but this dApp requires "${expectedNetwork}". ` +
             'Switch the wallet network in the extension and reconnect.',
         );
-        await w.disconnect().catch(() => undefined);
         return;
       }
-      setWallet(w);
-      setAddress(account.address);
-      setNetwork(w.networkId);
+      const { unshieldedAddress } = await api.getUnshieldedAddress();
+      const builtProviders = await buildProviders(api);
+      setConnected(api);
+      setProviders(builtProviders);
+      setAddress(unshieldedAddress);
+      setNetwork(statusInfo?.networkId ?? expectedNetwork);
       setStatus('connected');
     } catch (err) {
       setStatus('error');
       setError(err instanceof Error ? err.message : String(err));
     }
-  }, [clearError, expectedNetwork, findWallet]);
+  }, [expectedNetwork]);
 
-  const disconnect = useCallback(async () => {
-    clearError();
-    if (wallet) await wallet.disconnect().catch(() => undefined);
-    setWallet(null);
+  const disconnect = useCallback(() => {
+    setConnected(null);
+    setProviders(null);
     setAddress(null);
     setNetwork(null);
     setStatus('idle');
-  }, [clearError, wallet]);
+    setError(null);
+  }, []);
 
-  useEffect(() => {
-    // Re-check connection on mount in case the wallet is already connected.
-    const w = findWallet();
-    if (w) {
-      w.isConnected().then((connected) => {
-        if (connected) void connect();
-      });
-    }
-  }, [connect, findWallet]);
-
-  return { wallet, address, network, status, error, connect, disconnect };
+  return {
+    connected,
+    providers,
+    walletName: initial?.name ?? null,
+    address,
+    network,
+    status,
+    error,
+    connect,
+    disconnect,
+  };
 }

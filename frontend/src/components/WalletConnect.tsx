@@ -10,14 +10,16 @@ function shortAddress(addr: string): string {
 }
 
 export default function WalletConnect({ midnight }: Props) {
-  const { status, address, network, error, connect, disconnect } = midnight;
+  const { status, address, network, walletName, error, connect, disconnect } = midnight;
 
   if (status === 'connected' && address) {
     return (
       <div className="wallet">
-        <span className="badge ok">Connected · {network ?? 'preview'}</span>
+        <span className="badge ok">
+          {walletName ?? 'Wallet'} · {network ?? 'preview'}
+        </span>
         <code title={address}>{shortAddress(address)}</code>
-        <button type="button" className="btn" onClick={() => void disconnect()}>
+        <button type="button" className="btn" onClick={disconnect}>
           Disconnect
         </button>
       </div>

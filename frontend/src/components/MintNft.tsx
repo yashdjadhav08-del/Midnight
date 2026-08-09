@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { useMidnight } from '../hooks/useMidnight';
 import WalletConnect from './WalletConnect';
 import { fetchToken, INDEXER_URL } from '../lib/indexer';
+import { mintNft } from '../lib/mint';
 
 const CONTRACT_ADDRESS =
   (import.meta.env.VITE_CONTRACT_ADDRESS as string | undefined) ??
@@ -23,23 +24,21 @@ export default function MintNft() {
     event.preventDefault();
     setError(null);
     setResult(null);
-    if (!midnight.wallet) return;
+    if (!midnight.connected || !midnight.providers) return;
 
     setBusy(true);
     try {
-      // The wallet adapter (DApp Connector) performs proving, balancing and
-      // submission. The metadata entered below is a PRIVATE witness: it is used
-      // only inside the zero-knowledge circuit to compute the on-chain
-      // commitment and is never persisted or rendered again.
-      const account = await midnight.wallet.walletAddress();
-      const mintProof = await mintViaWallet(midnight.wallet, account.address, {
+      // The metadata entered below is a PRIVATE witness: it is used only inside
+      // the zero-knowledge circuit to compute the on-chain commitment and is
+      // never persisted, logged, or rendered again.
+      const proof = await mintNft(midnight.providers, CONTRACT_ADDRESS, {
         tokenId: BigInt(tokenId),
         name: tokenName,
         uri: tokenUri,
         attributes,
       });
       setResult(
-        `Minted token #${mintProof.tokenId.toString()}. Transaction: ${mintProof.txId}. ` +
+        `Minted successfully. Transaction: ${proof.txId}. ` +
           'Proved without revealing your input — only the metadata commitment reached the ledger.',
       );
     } catch (err) {
@@ -127,31 +126,4 @@ export default function MintNft() {
       </section>
     </main>
   );
-}
-
-async function mintViaWallet(
-  wallet: NonNullable<ReturnType<typeof useMidnight>['wallet']>,
-  address: string,
-  input: { tokenId: bigint; name: string; uri: string; attributes: string },
-): Promise<{ tokenId: bigint; txId: string }> {
-  // NOTE: This is the integration seam for the DApp Connector proving/balancing
-  // adapter. The Midnight network SDK (`1am-wallet` / `react-wallet-connector`)
-  // exposes a `proveAndSubmit`/`balanceAndProveTx` API on the connected wallet.
-  // For this build we require the extension to expose a concrete submitter.
-  const api = wallet as unknown as {
-    proveAndSubmit?: (circuit: string, witness: Record<string, unknown>) => Promise<{ txHash: string }>;
-  };
-  if (typeof api.proveAndSubmit !== 'function') {
-    throw new Error(
-      'Wallet adapter does not expose proveAndSubmit. Run the CLI mint command, or wire 1am-wallet proveAndSubmit here.',
-    );
-  }
-  const res = await api.proveAndSubmit('mint', {
-    address,
-    tokenId: input.tokenId,
-    name: input.name,
-    uri: input.uri,
-    attributes: input.attributes,
-  });
-  return { tokenId: input.tokenId, txId: res.txHash };
 }
